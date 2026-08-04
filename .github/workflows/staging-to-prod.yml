@@ -1,0 +1,41 @@
+name: Open PR — staging to prod
+
+on:
+  push:
+    branches:
+      - staging
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  open-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create PR if one doesn't already exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_EXISTS=$(gh pr list --base prod --head staging --state open --json number --jq 'length')
+
+          if [ "$PR_EXISTS" -eq "0" ]; then
+            gh pr create \
+              --base prod \
+              --head staging \
+              --title "Promote staging → prod" \
+              --body "Automated PR opened after a push to \`staging\`. Please review the changes and approve before merging into \`prod\`."
+          else
+            echo "An open PR from staging to prod already exists — skipping creation."
+          fi
+
+      - name: Request reviewers (best-effort — a bad/missing username won't fail the job)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUIRED_REVIEWERS: ${{ vars.REQUIRED_REVIEWERS }}   # comma-separated GitHub usernames, set in repo Variables
+        run: |
+          PR_NUMBER=$(gh pr list --base prod --head staging --state open --json number --jq '.[0].number')
+          gh pr edit "$PR_NUMBER" --add-reviewer "$REQUIRED_REVIEWERS" \
+            || echo "Could not add one or more reviewers — check usernames are correct and are repo collaborators."
