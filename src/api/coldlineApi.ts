@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { createInitialState } from "./fixtures";
+import type { RootState } from "../app/store";
 import type {
   AuditEntry,
   Breach,
@@ -11,14 +12,46 @@ import type {
 } from "./types";
 
 /**
+ * Shape returned by the real Django backend's singleton ThresholdConfig.
+ * The backend has no `interval` (sample rate) or `hysteresis` field, so
+ * those two are held locally — see UNSUPPORTED_* below.
+ */
+interface BackendThresholdConfig {
+  minimum_temperature: number;
+  maximum_temperature: number;
+  maximum_humidity: number;
+  maximum_shock: number;
+  actuation_enabled: boolean;
+  updated_at: string;
+}
+
+/** The backend doesn't persist a sample interval or relay hysteresis yet;
+ * the fleet-band form shows these as read-only until it does. */
+const UNSUPPORTED_SAMPLE_INTERVAL_S = 30;
+const UNSUPPORTED_HYSTERESIS_C = 1;
+
+function fromBackendThresholds(raw: BackendThresholdConfig): ThresholdSettings {
+  return {
+    thresholds: {
+      min: raw.minimum_temperature,
+      max: raw.maximum_temperature,
+      rhMax: raw.maximum_humidity,
+      shockMax: raw.maximum_shock,
+      interval: UNSUPPORTED_SAMPLE_INTERVAL_S,
+    },
+    hysteresis: UNSUPPORTED_HYSTERESIS_C,
+  };
+}
+
+/**
  * The prototype fixture store.
  *
- * RTK Query is the single source of truth. During the prototype phase every
- * endpoint resolves from this in-memory copy of the HTML seed data via
- * `queryFn` (with a small artificial delay), so the UI works with no backend.
- * When the Django backend is ready, delete the `queryFn` overrides and
- * `fetchBaseQuery({ baseUrl: '/api' })` hits the real endpoints.
- *
+ * The Django backend has no shipment/device/user/audit model, so those
+ * endpoints still resolve from this in-memory copy of the HTML seed data via
+ * `queryFn` (with a small artificial delay). `getThresholds`/
+ * `updateThresholds`/`resetThresholds` and `login` hit the real backend
+ * through `fetchBaseQuery` — see the comment above `backendBaseUrl` below.
+ * Fold the rest in here once the backend grows the matching resources.
  */
 export const db = createInitialState();
 
@@ -45,9 +78,19 @@ function audit(action: string, target: string): void {
 
 type CsvRow = string[];
 
+const backendBaseUrl =
+  import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+
 export const coldlineApi = createApi({
   reducerPath: "coldlineApi",
-  baseQuery: fetchBaseQuery({ baseUrl: "/api" }),
+  baseQuery: fetchBaseQuery({
+    baseUrl: `${backendBaseUrl}/api`,
+    prepareHeaders: (headers, { getState }) => {
+      const token = (getState() as RootState).auth.token;
+      if (token) headers.set("Authorization", `Token ${token}`);
+      return headers;
+    },
+  }),
   tagTypes: [
     "Shipments",
     "Devices",
@@ -91,15 +134,8 @@ export const coldlineApi = createApi({
       providesTags: ["Breaches"],
     }),
     getThresholds: build.query<ThresholdSettings, void>({
-      queryFn: async () => {
-        await delay();
-        return {
-          data: {
-            thresholds: { ...db.thresholds },
-            hysteresis: db.hysteresis,
-          },
-        };
-      },
+      query: () => "/thresholds/",
+      transformResponse: fromBackendThresholds,
       providesTags: ["Thresholds"],
     }),
     getAuditLog: build.query<AuditEntry[], void>({
@@ -115,6 +151,21 @@ export const coldlineApi = createApi({
         await delay();
         return { data: { user: "u.akpoguma", role: "Admin" } };
       },
+    }),
+
+    // ------------------------------------------------------------------ //
+    // Auth
+    // ------------------------------------------------------------------ //
+    /** Real login against the Django backend's token-auth endpoint. */
+    login: build.mutation<
+      { token: string; username: string; role: Role },
+      { username: string; password: string }
+    >({
+      query: (credentials) => ({
+        url: "/auth/login/",
+        method: "POST",
+        body: credentials,
+      }),
     }),
 
     // ------------------------------------------------------------------ //
@@ -230,40 +281,34 @@ export const coldlineApi = createApi({
     // Threshold mutations
     // ------------------------------------------------------------------ //
     updateThresholds: build.mutation<ThresholdSettings, ThresholdSettings>({
-      queryFn: async ({ thresholds, hysteresis }) => {
-        await delay();
-        db.thresholds = { ...thresholds };
-        db.hysteresis = hysteresis;
-        audit("threshold.update", "fleet");
-        return {
-          data: {
-            thresholds: { ...db.thresholds },
-            hysteresis: db.hysteresis,
-          },
-        };
-      },
-      invalidatesTags: ["Thresholds", "Audit"],
+      query: ({ thresholds }) => ({
+        url: "/thresholds/",
+        method: "PATCH",
+        body: {
+          minimum_temperature: thresholds.min,
+          maximum_temperature: thresholds.max,
+          maximum_humidity: thresholds.rhMax,
+          maximum_shock: thresholds.shockMax,
+        },
+      }),
+      transformResponse: fromBackendThresholds,
+      invalidatesTags: ["Thresholds"],
     }),
+    /** Backend has no dedicated reset action; PATCHes back to the same
+     * defaults ThresholdConfigView auto-creates a row with. */
     resetThresholds: build.mutation<ThresholdSettings, void>({
-      queryFn: async () => {
-        await delay();
-        db.thresholds = {
-          min: 2,
-          max: 8,
-          rhMax: 70,
-          shockMax: 1.5,
-          interval: 30,
-        };
-        db.hysteresis = 1.0;
-        audit("threshold.reset", "fleet");
-        return {
-          data: {
-            thresholds: { ...db.thresholds },
-            hysteresis: db.hysteresis,
-          },
-        };
-      },
-      invalidatesTags: ["Thresholds", "Audit"],
+      query: () => ({
+        url: "/thresholds/",
+        method: "PATCH",
+        body: {
+          minimum_temperature: 2.0,
+          maximum_temperature: 8.0,
+          maximum_humidity: 70.0,
+          maximum_shock: 2.0,
+        },
+      }),
+      transformResponse: fromBackendThresholds,
+      invalidatesTags: ["Thresholds"],
     }),
 
     // ------------------------------------------------------------------ //
@@ -362,6 +407,7 @@ export const {
   useGetThresholdsQuery,
   useGetAuditLogQuery,
   useGetMeQuery,
+  useLoginMutation,
   useExportBreachesCsvMutation,
   useCreateShipmentMutation,
   useUpdateShipmentMutation,

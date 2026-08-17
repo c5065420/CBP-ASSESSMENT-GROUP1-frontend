@@ -12,7 +12,10 @@ import Field from "../../../components/ui/Field";
 import Modal from "../../../components/ui/Modal";
 import { useToast } from "../../../components/ui/toastContext";
 import { useAppDispatch, useAppSelector } from "../../../app/hooks";
-import { login, selectCurrentUser } from "../../auth/authSlice";
+import {
+  selectCurrentUser,
+  setRole as setAuthRole,
+} from "../../auth/authSlice";
 import type { DialogState } from "../../dialogs/useDialog";
 
 interface ChangeRoleDialogProps {
@@ -68,7 +71,7 @@ export default function ChangeRoleDialog({
         isSelf && nextRole === "User" ? "warn" : "ok",
       );
       if (isSelf) {
-        dispatch(login({ user: target.u, role: nextRole }));
+        dispatch(setAuthRole(nextRole));
       }
       onClose();
     } catch {

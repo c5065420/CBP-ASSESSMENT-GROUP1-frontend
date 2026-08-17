@@ -1,62 +1,65 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAppDispatch } from "../../app/hooks";
 import { login } from "./authSlice";
-import { SEED_USERS } from "../../api/fixtures";
-import type { Role } from "../../api/types";
+import { useLoginMutation } from "../../api/coldlineApi";
 import Button from "../../components/ui/Button";
 import Field from "../../components/ui/Field";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 interface FormErrors {
-  email?: string;
+  username?: string;
   pw?: string;
+  form?: string;
 }
 
 /**
  * LoginPage — reproduces the #login section of coldline_prototype.html
  * (lines 213-243): ink brand pane with the SVG motif, 340px sign-in form,
- * submit-time validation, prototype role switch.
+ * submit-time validation. Authenticates against the Django backend's
+ * token-auth endpoint (POST /api/auth/login/).
  */
 export default function LoginPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [doLogin, { isLoading }] = useLoginMutation();
 
-  const [email, setEmail] = useState("u.akpoguma@oakleigh-cold.co.uk");
-  const [pw, setPw] = useState("prototype");
-  const [role, setRole] = useState<Role>("Admin");
+  const [username, setUsername] = useState("");
+  const [pw, setPw] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
 
-  /** First fixture account with the picked role — matches the HTML's sign-in. */
-  const account = useMemo(
-    () => SEED_USERS.find((u) => u.role === role) ?? SEED_USERS[0],
-    [role],
-  );
-
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
     const nextErrors: FormErrors = {};
-    if (!EMAIL_RE.test(email.trim())) {
-      nextErrors.email = "Enter a valid email address.";
+    if (!username.trim()) {
+      nextErrors.username = "Enter your username.";
     }
-    if (pw.length < 6) {
-      nextErrors.pw = "Password must be at least 6 characters.";
+    if (!pw) {
+      nextErrors.pw = "Enter your password.";
     }
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
       const firstBad = document.querySelector<HTMLElement>(
-        "#login-email, #login-pw",
+        "#login-username, #login-pw",
       );
       firstBad?.focus();
       return;
     }
 
-    dispatch(login({ user: account.u, role }));
-    navigate("/shipments");
+    try {
+      const result = await doLogin({
+        username: username.trim(),
+        password: pw,
+      }).unwrap();
+      dispatch(
+        login({ user: result.username, role: result.role, token: result.token }),
+      );
+      navigate("/shipments");
+    } catch {
+      setErrors({ form: "Incorrect username or password." });
+    }
   };
 
   return (
@@ -129,18 +132,18 @@ export default function LoginPage() {
           </p>
 
           <Field
-            label="Email"
+            label="Username"
             required
-            error={errors.email}
-            bad={Boolean(errors.email)}
+            error={errors.username}
+            bad={Boolean(errors.username)}
             inputProps={{
-              id: "login-email",
-              type: "email",
+              id: "login-username",
+              type: "text",
               autoComplete: "username",
-              value: email,
+              value: username,
               onChange: (e) => {
-                setEmail(e.target.value);
-                setErrors((prev) => ({ ...prev, email: undefined }));
+                setUsername(e.target.value);
+                setErrors((prev) => ({ ...prev, username: undefined }));
               },
             }}
           />
@@ -160,25 +163,23 @@ export default function LoginPage() {
               },
             }}
           />
-          <Field
-            as="select"
-            label="Sign in as (prototype role switch)"
-            hint="Admin can actuate hardware and edit thresholds. User is read-only."
-            options={["Admin", "User"]}
-            selectProps={{
-              value: role,
-              onChange: (e) => setRole(e.target.value as Role),
-            }}
-          />
 
-          <Button wide type="submit">
-            Sign in
+          {errors.form && (
+            <p
+              role="alert"
+              className="mb-[18px] text-[11.5px] font-semibold text-crit"
+            >
+              {errors.form}
+            </p>
+          )}
+
+          <Button wide type="submit" disabled={isLoading}>
+            {isLoading ? "Signing in…" : "Sign in"}
           </Button>
 
           <p className="mt-[22px] border-t border-line pt-4 text-[10.5px] leading-[1.55] text-muted">
-            Prototype only — no real authentication. The role you pick controls
-            what the interface permits, which is how role-based access control
-            will behave once JWT auth is wired in.
+            Your role (Admin or User) is assigned by your logistics manager
+            and determines what this interface permits.
           </p>
         </form>
       </div>

@@ -23,13 +23,17 @@ const NAV: NavItem[] = [
   { to: "/users", label: "Users", adminOnly: true },
 ];
 
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+const initials = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    return words
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase();
+  }
+  return (words[0] ?? "").slice(0, 2).toUpperCase();
+};
 
 /**
  * Sidebar — ports the aside block of coldline_prototype.html (lines 63-77,
@@ -50,6 +54,9 @@ export default function Sidebar() {
     users.find((u) => u.u === currentUser) ??
     SEED_USERS.find((u) => u.u === currentUser) ??
     null;
+  /** Falls back to the signed-in username itself when it isn't in the mock
+   * users list — e.g. a real backend account, which has no display name. */
+  const displayName = me?.name ?? currentUser;
 
   const handleSignOut = () => {
     dispatch(logout());
@@ -130,10 +137,10 @@ export default function Sidebar() {
       {/* Who */}
       <div className="ml-auto flex shrink-0 items-center gap-2.5 lg:mt-auto lg:ml-0 lg:border-t lg:border-[#2A4552] lg:px-7 lg:pt-5">
         <div className="grid h-7 w-7 flex-none place-items-center rounded-full bg-steel text-[11px] font-bold">
-          {me ? initials(me.name) : "??"}
+          {displayName ? initials(displayName) : "??"}
         </div>
         <div className="hidden lg:block">
-          <b className="block text-[12.5px]">{me ? me.name : currentUser}</b>
+          <b className="block text-[12.5px]">{displayName}</b>
           <small className="text-[10.5px] text-faint">
             {isAdmin ? "Admin" : "User"}
           </small>

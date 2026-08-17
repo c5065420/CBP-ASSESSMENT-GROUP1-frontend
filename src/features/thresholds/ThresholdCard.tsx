@@ -150,13 +150,20 @@ export default function ThresholdCard() {
     key: keyof DraftValues;
     label: string;
     step?: number;
+    /** Not yet persisted by the backend's ThresholdConfig model. */
+    unsupported?: boolean;
   }> = [
     { key: "min", label: "Min °C", step: 0.5 },
     { key: "max", label: "Max °C", step: 0.5 },
     { key: "rhMax", label: "Max RH %" },
     { key: "shockMax", label: "Max shock g", step: 0.1 },
-    { key: "interval", label: "Sample interval s" },
-    { key: "hysteresis", label: "Relay hysteresis °C", step: 0.1 },
+    { key: "interval", label: "Sample interval s", unsupported: true },
+    {
+      key: "hysteresis",
+      label: "Relay hysteresis °C",
+      step: 0.1,
+      unsupported: true,
+    },
   ];
 
   return (
@@ -167,15 +174,16 @@ export default function ThresholdCard() {
         actions={dirty ? <Pill variant="warn">UNSAVED</Pill> : undefined}
       >
         <div className="mt-4 grid grid-cols-2 gap-3">
-          {fields.map(({ key, label, step }) => (
+          {fields.map(({ key, label, step, unsupported }) => (
             <Field
               key={key}
               label={label}
+              hint={unsupported ? "Not saved by the backend yet" : undefined}
               inputProps={{
                 type: "number",
                 step,
                 value: draft[key],
-                disabled: !isAdmin,
+                disabled: !isAdmin || unsupported,
                 onChange: (e) => {
                   setDraft((p) => ({ ...p, [key]: e.target.value }));
                   setError(null);
