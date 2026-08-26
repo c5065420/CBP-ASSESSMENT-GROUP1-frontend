@@ -50,16 +50,10 @@ const authSlice = createSlice({
       state.token = null;
       localStorage.removeItem(SESSION_STORAGE_KEY);
     },
-    /** Updates just the role, e.g. after the mock Users page changes the
-     * signed-in user's own role. Leaves the session token untouched. */
-    setRole(state, action: PayloadAction<Role>) {
-      state.role = action.payload;
-      persistSession(state);
-    },
   },
 });
 
-export const { login, logout, setRole } = authSlice.actions;
+export const { login, logout } = authSlice.actions;
 
 export const selectRole = (state: RootState): Role | null => state.auth.role;
 export const selectIsAdmin = (state: RootState): boolean =>
