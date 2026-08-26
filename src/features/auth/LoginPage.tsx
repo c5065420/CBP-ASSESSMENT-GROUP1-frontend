@@ -56,7 +56,7 @@ export default function LoginPage() {
       dispatch(
         login({ user: result.username, role: result.role, token: result.token }),
       );
-      navigate("/shipments");
+      navigate("/readings");
     } catch {
       setErrors({ form: "Incorrect username or password." });
     }

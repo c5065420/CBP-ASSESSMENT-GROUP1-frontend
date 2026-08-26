@@ -10,7 +10,7 @@ import {
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import annotationPlugin from "chartjs-plugin-annotation";
-import type { Shipment } from "../../api/types";
+import type { SensorReading } from "../../api/types";
 import type { ChartOptions, ScriptableLineSegmentContext } from "chart.js";
 import { hhmm } from "./chartUtils";
 
@@ -28,45 +28,29 @@ const MONO = '"Roboto Mono", ui-monospace, Menlo, monospace';
 const FAINT = "#8CA0A9";
 
 interface TemperatureBandChartProps {
-  shipment: Shipment;
+  /** Real readings, oldest first. Only the most recent 40 are plotted. */
+  readings: SensorReading[];
   band: { min: number; max: number };
-  intervalSeconds: number;
-  clockSeconds: number;
   height?: number;
 }
 
 /**
- * TemperatureBandChart — replaces the hand-drawn SVG bandChart() in
- * coldline_prototype.html (lines 586-621).
- *
- * Colour approach: a single dataset whose line segment is recoloured per
- * point via Chart.js `segment.borderColor` (steel in band, crit out of band).
- * Point markers are coloured per-point the same way, with an extra hollow
- * circle on the most recent reading. The shaded safe band and the dashed
- * MIN/MAX guide lines + labels come from the annotation plugin.
+ * TemperatureBandChart — plots real SensorReading temperatures against the
+ * configured safe band. In-band points/segments are steel; anything outside
+ * the band (a live breach) is coloured crit.
  */
 export default function TemperatureBandChart({
-  shipment,
+  readings,
   band,
-  intervalSeconds,
-  clockSeconds,
   height = 220,
 }: TemperatureBandChartProps) {
-  const series = useMemo(() => shipment.series.slice(-40), [shipment.series]);
+  const series = useMemo(() => readings.slice(-40), [readings]);
+  const values = series.map((r) => r.temperature);
+  const labels = series.map((r) => hhmm(r.recorded_at));
 
-  const labels = useMemo(
-    () =>
-      series.map((_, index) => {
-        const secondsAgo = (series.length - 1 - index) * intervalSeconds;
-        return `${hhmm(clockSeconds - secondsAgo)}${index < series.length - 1 && (index % 10 === 9 || index === 0) ? "" : ""}`;
-      }),
-    [series, intervalSeconds, clockSeconds],
-  );
-
-  const current = series[series.length - 1];
+  const current = values[values.length - 1];
   const inBand = (v: number) => v <= band.max && v >= band.min;
-  const currentBad = !inBand(current);
-  const span = series.length * intervalSeconds;
+  const currentBad = current !== undefined && !inBand(current);
 
   const options: ChartOptions<"line"> = {
     responsive: true,
@@ -102,7 +86,7 @@ export default function TemperatureBandChart({
           },
           labelMax: {
             type: "label",
-            xValue: series.length - 1,
+            xValue: Math.max(series.length - 1, 0),
             yValue: band.max,
             content: [`MAX ${band.max.toFixed(1)} °C`],
             position: "start",
@@ -112,7 +96,7 @@ export default function TemperatureBandChart({
           },
           labelMin: {
             type: "label",
-            xValue: series.length - 1,
+            xValue: Math.max(series.length - 1, 0),
             yValue: band.min,
             content: [`MIN ${band.min.toFixed(1)} °C`],
             position: "start",
@@ -130,12 +114,6 @@ export default function TemperatureBandChart({
           color: FAINT,
           font: { family: MONO, size: 9.5 },
           maxTicksLimit: 4,
-          callback: (_, index, values) =>
-            index === 0
-              ? `${hhmm(clockSeconds - span)}`
-              : index === values.length - 1
-                ? `${hhmm(clockSeconds)}`
-                : "",
         },
       },
       y: {
@@ -154,7 +132,7 @@ export default function TemperatureBandChart({
     labels,
     datasets: [
       {
-        data: series,
+        data: values,
         borderWidth: 2.2,
         borderColor: "#2E7FA8",
         segment: {
@@ -164,27 +142,23 @@ export default function TemperatureBandChart({
             return aBad || bBad ? "#B3261E" : "#2E7FA8";
           },
         },
-        pointRadius: series.map((v) => (inBand(v) ? 0 : 3.5)),
+        pointRadius: values.map((v) => (inBand(v) ? 0 : 3.5)),
         pointHoverRadius: 4,
-        pointBackgroundColor: series.map((v) =>
-          inBand(v) ? "#2E7FA8" : "#B3261E",
-        ),
-        pointBorderColor: series.map(() => "transparent"),
+        pointBackgroundColor: values.map((v) => (inBand(v) ? "#2E7FA8" : "#B3261E")),
+        pointBorderColor: values.map(() => "transparent"),
         tension: 0,
         fill: false,
       },
     ],
   };
 
-  const ariaLabel = `Temperature for ${shipment.id} against a ${band.min} to ${band.max} degree band. Currently ${current.toFixed(1)} degrees, ${currentBad ? "outside" : "inside"} the band.`;
+  const ariaLabel =
+    current === undefined
+      ? "No temperature readings yet."
+      : `Temperature against a ${band.min} to ${band.max} degree band. Currently ${current.toFixed(1)} degrees, ${currentBad ? "outside" : "inside"} the band.`;
 
   return (
-    <div
-      role="img"
-      aria-label={ariaLabel}
-      className="w-full"
-      style={{ height }}
-    >
+    <div role="img" aria-label={ariaLabel} className="w-full" style={{ height }}>
       <Line data={data} options={options} />
     </div>
   );

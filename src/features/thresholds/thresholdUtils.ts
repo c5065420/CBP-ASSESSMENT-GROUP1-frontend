@@ -1,83 +1,61 @@
-import type { Device, Shipment, ThresholdSettings } from "../../api/types";
-import { online } from "../shipments/shipmentUtils";
-
-/** Cargo types governed by the editable fleet band. */
-export const FLEET_BANDED = new Set(["Vaccine consignment", "Pharmaceutical"]);
+import type { ThresholdConfig } from "../../api/types";
 
 export interface DraftValues {
-  min: string;
-  max: string;
-  rhMax: string;
-  shockMax: string;
-  interval: string;
-  hysteresis: string;
+  minimum_temperature: string;
+  maximum_temperature: string;
+  maximum_humidity: string;
+  maximum_shock: string;
+}
+
+export interface ParsedDraft {
+  minimum_temperature: number;
+  maximum_temperature: number;
+  maximum_humidity: number;
+  maximum_shock: number;
 }
 
 /** Current saved values as the form should display them. */
-export function thCurrent(settings: ThresholdSettings): DraftValues {
+export function thCurrent(settings: ThresholdConfig): DraftValues {
   return {
-    min: String(settings.thresholds.min),
-    max: String(settings.thresholds.max),
-    rhMax: String(settings.thresholds.rhMax),
-    shockMax: String(settings.thresholds.shockMax),
-    interval: String(settings.thresholds.interval),
-    hysteresis: String(settings.hysteresis),
+    minimum_temperature: String(settings.minimum_temperature),
+    maximum_temperature: String(settings.maximum_temperature),
+    maximum_humidity: String(settings.maximum_humidity),
+    maximum_shock: String(settings.maximum_shock),
   };
 }
 
-/** Whether the draft differs from the saved values (case-insensitive numbers). */
-export function thDirty(
-  draft: DraftValues,
-  settings: ThresholdSettings,
-): boolean {
-  const current = thCurrent(settings);
-  return (Object.keys(current) as Array<keyof DraftValues>).some((key) => {
-    const d = parseFloat(draft[key]);
-    const c = parseFloat(current[key]);
-    return Number.isNaN(d)
-      ? draft[key].trim() !== current[key].trim()
-      : d !== c;
-  });
+export function parseDraft(draft: DraftValues): ParsedDraft {
+  return {
+    minimum_temperature: parseFloat(draft.minimum_temperature),
+    maximum_temperature: parseFloat(draft.maximum_temperature),
+    maximum_humidity: parseFloat(draft.maximum_humidity),
+    maximum_shock: parseFloat(draft.maximum_shock),
+  };
 }
 
-/** Validate the parsed draft, returning a user-facing error message or null. */
-export function thValidate(v: {
-  min: number;
-  max: number;
-  rhMax: number;
-  shockMax: number;
-  interval: number;
-  hys: number;
-}): string | null {
-  if (Object.values(v).some(Number.isNaN))
-    return "Every field must be a number.";
-  if (v.min >= v.max)
-    return `Minimum (${v.min}) must be below maximum (${v.max}).`;
-  if (v.rhMax < 1 || v.rhMax > 100)
-    return "Humidity limit must be between 1 and 100%.";
-  if (v.shockMax <= 0) return "Shock limit must be greater than zero.";
-  if (v.interval < 1) return "Sample interval must be at least 1 second.";
-  if (v.hys < 0) return "Hysteresis cannot be negative.";
-  if (v.hys >= v.max - v.min)
-    return "Hysteresis must be smaller than the band width.";
-  return null;
+/** Whether the draft differs from the saved values. */
+export function thDirty(
+  draft: DraftValues,
+  settings: ThresholdConfig,
+): boolean {
+  const current = thCurrent(settings);
+  return (Object.keys(current) as Array<keyof DraftValues>).some(
+    (key) => parseFloat(draft[key]) !== parseFloat(current[key]),
+  );
 }
 
 /**
- * Which online, fleet-banded shipments would newly breach under the proposed
- * band (currently inside the saved band, outside the new one).
+ * Validate the parsed draft, returning a user-facing error message or null.
+ * Mirrors the backend's own validation (ThresholdConfigSerializer) so the
+ * user sees the same rule client-side before the round trip.
  */
-export function bandImpact(
-  shipments: Shipment[],
-  devices: Device[],
-  saved: { min: number; max: number },
-  next: { min: number; max: number },
-): Shipment[] {
-  return shipments.filter((s) => {
-    if (!online(s, devices)) return false;
-    if (!FLEET_BANDED.has(s.cargo)) return false;
-    const nowBad = s.t > saved.max || s.t < saved.min;
-    const willBad = s.t > next.max || s.t < next.min;
-    return willBad && !nowBad;
-  });
+export function thValidate(v: ParsedDraft): string | null {
+  if (Object.values(v).some(Number.isNaN))
+    return "Every field must be a number.";
+  if (v.minimum_temperature >= v.maximum_temperature)
+    return `Minimum (${v.minimum_temperature}) must be below maximum (${v.maximum_temperature}).`;
+  if (v.maximum_humidity < 0 || v.maximum_humidity > 100)
+    return "Maximum humidity must be between 0 and 100%.";
+  if (v.maximum_shock < 0) return "Maximum shock must not be negative.";
+  return null;
 }

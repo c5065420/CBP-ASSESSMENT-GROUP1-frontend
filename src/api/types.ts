@@ -1,82 +1,65 @@
-/** Coldline domain types — ported from the shapes in coldline_prototype.html. */
+/**
+ * Coldline domain types — mirror the Django backend's actual serializers
+ * field-for-field (see coldchain_backend/serializers.py). No shipment,
+ * device-registry, user-management, or audit-log types here: the backend
+ * has no such models (one fixed device, `coldbox-01`, and roles are
+ * assigned via the Django admin, not this API).
+ */
 
 export type Role = "Admin" | "User";
 
-export type BreachRule =
-  | "TEMP_MAX"
-  | "TEMP_MIN"
-  | "TEMP_RECOVERED"
-  | "RH_MAX"
-  | "SHOCK_MAX";
+export type BreachType =
+  | "HIGH_TEMPERATURE"
+  | "LOW_TEMPERATURE"
+  | "HIGH_HUMIDITY"
+  | "HIGH_SHOCK";
 
-export type BreachStatus = "ACTIVE" | "RECOVERED" | "ACKNOWLEDGED";
+export type BreachStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
 
-export type ShipmentStatus = "IN BAND" | "BREACH" | "OFFLINE" | "NO DEVICE";
+export type CommandType = "TURN_COOLING_ON" | "SOUND_BUZZER";
 
-export interface CargoSpec {
-  v: string;
-  min: number;
-  max: number;
-  seed: number;
-}
+export type CommandStatus = "PENDING" | "ACKNOWLEDGED" | "FAILED";
 
-export interface Shipment {
-  id: string;
-  from: string;
-  to: string;
-  dev: string | null;
-  cargo: string;
-  t: number;
-  rh: number;
+export interface SensorReading {
+  id: number;
+  event_id: string;
+  device_id: string;
+  temperature: number;
+  humidity: number;
   shock: number;
-  relay: boolean;
-  autoRelay: boolean;
-  series: number[];
-  breaching: boolean;
-}
-
-export interface Device {
-  id: string;
-  fw: string;
-  batt: number;
-  online: boolean;
-}
-
-export interface User {
-  u: string;
-  name: string;
-  role: Role;
+  recorded_at: string;
+  received_at: string;
 }
 
 export interface Breach {
-  id: string;
-  /** Sim clock seconds at which the event fired. */
-  t: number;
-  ship: string;
-  rule: BreachRule;
-  detail: string;
+  id: number;
+  reading: number;
+  breach_type: BreachType;
+  measured_value: number;
+  threshold_value: number;
   status: BreachStatus;
-  /** Human-readable outcome copy, e.g. "Relay engaged". */
-  outcome: string;
+  opened_at: string;
+  last_detected_at: string;
+  resolved_at: string | null;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
 }
 
-export interface AuditEntry {
-  t: number;
-  who: string;
-  role: Role;
-  action: string;
-  target: string;
+export interface ActuationCommand {
+  id: number;
+  breach: number;
+  command_type: CommandType;
+  status: CommandStatus;
+  created_at: string;
+  acknowledged_at: string | null;
+  failure_reason: string;
 }
 
-export interface Thresholds {
-  min: number;
-  max: number;
-  rhMax: number;
-  shockMax: number;
-  interval: number;
-}
-
-export interface ThresholdSettings {
-  thresholds: Thresholds;
-  hysteresis: number;
+export interface ThresholdConfig {
+  minimum_temperature: number;
+  maximum_temperature: number;
+  maximum_humidity: number;
+  maximum_shock: number;
+  actuation_enabled: boolean;
+  updated_at: string;
 }
