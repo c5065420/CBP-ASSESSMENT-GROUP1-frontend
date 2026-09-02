@@ -15,13 +15,6 @@ function fmt(iso: string | null): string {
   return new Date(iso).toLocaleString();
 }
 
-/**
- * CommandsPage — the simulated cooling/buzzer commands the backend created
- * in response to breaches, sourced from GET /api/commands/. Read-only:
- * acknowledging a command is restricted to the simulator's own machine
- * account (permissions.IsSimulator), so there's no action for a human user
- * to take here.
- */
 export default function CommandsPage() {
   const { data: commands = [], isLoading } = useGetCommandsQuery();
 
@@ -45,7 +38,9 @@ export default function CommandsPage() {
               <th className="border-b border-line pb-2.5 font-bold">CREATED</th>
               <th className="border-b border-line pb-2.5 font-bold">TYPE</th>
               <th className="border-b border-line pb-2.5 font-bold">STATUS</th>
-              <th className="border-b border-line pb-2.5 font-bold">ACKNOWLEDGED</th>
+              <th className="border-b border-line pb-2.5 font-bold">
+                ACKNOWLEDGED
+              </th>
               <th className="border-b border-line pb-2.5 font-bold">FAILURE</th>
             </tr>
           </thead>
@@ -76,7 +71,7 @@ export default function CommandsPage() {
       ) : (
         <EmptyState
           title="No commands yet"
-          body="A command is created the moment a new breach opens — cooling for high temperature, the buzzer for everything else."
+          body="A command is created the moment a new breach opens cooling for high temperature, the buzzer for everything else."
           className="mt-3.5"
         />
       )}
