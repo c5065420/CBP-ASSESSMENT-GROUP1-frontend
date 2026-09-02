@@ -1,4 +1,7 @@
-import { useGetReadingsQuery, useGetThresholdsQuery } from "../../api/coldlineApi";
+import {
+  useGetReadingsQuery,
+  useGetThresholdsQuery,
+} from "../../api/coldlineApi";
 import Card from "../../components/ui/Card";
 import Kpi from "../../components/ui/Kpi";
 import EmptyState from "../../components/ui/EmptyState";
@@ -8,19 +11,11 @@ function fmt(iso: string): string {
   return new Date(iso).toLocaleString();
 }
 
-/**
- * ReadingsPage — the live view for the fixed device (coldbox-01): latest
- * temperature/humidity/shock as KPIs, a temperature-vs-threshold chart, and
- * the raw reading history. Everything here is GET /api/readings/ and
- * GET /api/thresholds/, refetched by RTK Query — no local/mock state.
- */
 export default function ReadingsPage() {
   const { data: readings = [], isLoading: readingsLoading } =
     useGetReadingsQuery();
   const { data: thresholds } = useGetThresholdsQuery();
 
-  // Backend returns readings ordered newest-first (SensorReadingListCreateView
-  // orders by -recorded_at); the chart wants oldest-first.
   const chronological = [...readings].reverse();
   const latest = readings[0];
 
@@ -36,7 +31,7 @@ export default function ReadingsPage() {
     return (
       <EmptyState
         title="No readings yet"
-        body="Readings appear here as soon as the simulator or device starts posting to /api/readings/."
+        body="Readings appear here as soon as the simulator or device starts."
       />
     );
   }
@@ -90,7 +85,9 @@ export default function ReadingsPage() {
         <table className="mt-3.5 w-full border-collapse">
           <thead>
             <tr className="text-left text-[10px] tracking-[0.8px] text-faint">
-              <th className="border-b border-line pb-2.5 font-bold">RECORDED</th>
+              <th className="border-b border-line pb-2.5 font-bold">
+                RECORDED
+              </th>
               <th className="border-b border-line pb-2.5 font-bold">DEVICE</th>
               <th className="border-b border-line pb-2.5 font-bold">TEMP</th>
               <th className="border-b border-line pb-2.5 font-bold">RH</th>
