@@ -36,8 +36,8 @@ The backend must have `CORS_ALLOWED_ORIGINS` including `http://localhost:5173` (
 
 ## Environment variables
 
-| Variable | Purpose | Default |
-|---|---|---|
+| Variable            | Purpose                                                             | Default                 |
+| ------------------- | ------------------------------------------------------------------- | ----------------------- |
 | `VITE_API_BASE_URL` | Base URL of the Django backend, no trailing slash, no `/api` suffix | `http://127.0.0.1:8000` |
 
 Copy `.env.example` to `.env.local` (gitignored) and adjust as needed.
@@ -48,10 +48,10 @@ Sign-in posts to `POST /api/auth/login/` on the backend and stores the returned 
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start the Vite dev server |
-| `npm run build` | Type-check (`tsc -b`) and build for production |
-| `npm run preview` | Preview the production build |
-| `npm run lint` | Run Oxlint |
-| `npm run test:e2e` | Run Playwright end-to-end tests |
+| Command            | What it does                                   |
+| ------------------ | ---------------------------------------------- |
+| `npm run dev`      | Start the Vite dev server                      |
+| `npm run build`    | Type-check (`tsc -b`) and build for production |
+| `npm run preview`  | Preview the production build                   |
+| `npm run lint`     | Run Oxlint                                     |
+| `npm run test:e2e` | Run Playwright end-to-end tests                |
