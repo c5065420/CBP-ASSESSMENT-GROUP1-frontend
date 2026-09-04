@@ -1,8 +1,5 @@
 name: Human-or-AI Review Gate
 
-# Runs whenever a PR into prod is opened/updated, AND when a review is submitted
-# (so human approvals are picked up immediately), AND on a schedule so that
-# PRs sitting untouched still get re-checked and can trip the 1-hour fallback.
 on:
   pull_request:
     branches: [prod]
