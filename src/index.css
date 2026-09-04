@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Coldline design token fallbacks — mirrors coldline_prototype.html :root
+ * (lines 11-19). Tailwind utilities reference these through tailwind.config.ts;
+ * the CSS variables exist so any ported inline `var(--x)` styles keep working.
+ */
+:root {
+  --ink: #10222b;
+  --ink-soft: #1b3541;
+  --canvas: #f2f5f6;
+  --surface: #ffffff;
+  --line: #dde4e7;
+  --text: #10222b;
+  --muted: #5e7480;
+  --faint: #8ca0a9;
+  --safe: #0e7c66;
+  --safe-bg: #dcefe9;
+  --warn: #c8891b;
+  --warn-bg: #faf0dc;
+  --crit: #b3261e;
+  --crit-bg: #fbe4e2;
+  --steel: #2e7fa8;
+  --display: "Space Grotesk", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "Roboto Mono", ui-monospace, Menlo, monospace;
+  --shadow: 0 12px 40px rgba(16, 34, 43, 0.22);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-body text-[14px] text-text antialiased;
+    /* Prompt 1: default body font is Inter. */
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2e7fa8; /* --steel, matches line 28 of the HTML */
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
