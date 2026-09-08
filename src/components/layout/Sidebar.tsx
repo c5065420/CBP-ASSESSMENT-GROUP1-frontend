@@ -10,13 +10,15 @@ import { useGetBreachesQuery } from "../../api/coldlineApi";
 interface NavItem {
   to: string;
   label: string;
+  adminOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
   { to: "/readings", label: "Readings" },
   { to: "/breaches", label: "Breach log" },
-  { to: "/commands", label: "Commands" },
-  { to: "/thresholds", label: "Thresholds" },
+  { to: "/commands", label: "Commands", adminOnly: true },
+  { to: "/thresholds", label: "Thresholds", adminOnly: true },
+  { to: "/users", label: "Users", adminOnly: true },
 ];
 
 const initials = (name: string) => {
@@ -77,7 +79,7 @@ export default function Sidebar() {
         aria-label="Main"
         className="flex gap-1 lg:mt-5 lg:flex-col lg:gap-0"
       >
-        {NAV.map((item) => (
+        {NAV.filter((item) => !item.adminOnly || isAdmin).map((item) => (
           <NavLink key={item.to} to={item.to} className={navLinkClass}>
             {item.label}
             {item.to === "/breaches" && openBreachCount > 0 && (

@@ -1,12 +1,14 @@
-/**
- * Coldline domain types — mirror the Django backend's actual serializers
- * field-for-field (see coldchain_backend/serializers.py). No shipment,
- * device-registry, user-management, or audit-log types here: the backend
- * has no such models (one fixed device, `coldbox-01`, and roles are
- * assigned via the Django admin, not this API).
- */
-
 export type Role = "Admin" | "User";
+
+export interface AppUser {
+  id: number;
+  username: string;
+  email: string;
+  role: Role;
+  is_superuser: boolean;
+  is_active: boolean;
+  date_joined: string;
+}
 
 export type BreachType =
   | "HIGH_TEMPERATURE"

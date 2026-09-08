@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import type { RootState } from "../app/store";
 import type {
   ActuationCommand,
+  AppUser,
   Breach,
   Role,
   SensorReading,
@@ -21,7 +22,7 @@ export const coldlineApi = createApi({
       return headers;
     },
   }),
-  tagTypes: ["Readings", "Breaches", "Commands", "Thresholds"],
+  tagTypes: ["Readings", "Breaches", "Commands", "Thresholds", "Users"],
   endpoints: (build) => ({
     // ------------------------------------------------------------------ //
     // Auth
@@ -35,6 +36,61 @@ export const coldlineApi = createApi({
         method: "POST",
         body: credentials,
       }),
+    }),
+    register: build.mutation<
+      { token: string; username: string; role: Role },
+      {
+        username: string;
+        email: string;
+        password: string;
+        password_confirm: string;
+      }
+    >({
+      query: (body) => ({
+        url: "/auth/register/",
+        method: "POST",
+        body,
+      }),
+    }),
+    requestPasswordReset: build.mutation<{ detail: string }, { email: string }>({
+      query: (body) => ({
+        url: "/auth/password-reset/",
+        method: "POST",
+        body,
+      }),
+    }),
+    confirmPasswordReset: build.mutation<
+      { detail: string },
+      { uid: string; token: string; password: string; password_confirm: string }
+    >({
+      query: (body) => ({
+        url: "/auth/password-reset/confirm/",
+        method: "POST",
+        body,
+      }),
+    }),
+
+    // ------------------------------------------------------------------ //
+    // Users — admin-only account directory and role management.
+    // ------------------------------------------------------------------ //
+    getUsers: build.query<AppUser[], void>({
+      query: () => "/users/",
+      providesTags: ["Users"],
+    }),
+    updateUserRole: build.mutation<AppUser, { id: number; role: Role }>({
+      query: ({ id, role }) => ({
+        url: `/users/${id}/role/`,
+        method: "PATCH",
+        body: { role },
+      }),
+      invalidatesTags: ["Users"],
+    }),
+    deleteUser: build.mutation<void, number>({
+      query: (id) => ({
+        url: `/users/${id}/`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Users"],
     }),
 
     // ------------------------------------------------------------------ //
@@ -105,6 +161,12 @@ export const coldlineApi = createApi({
 
 export const {
   useLoginMutation,
+  useRegisterMutation,
+  useRequestPasswordResetMutation,
+  useConfirmPasswordResetMutation,
+  useGetUsersQuery,
+  useUpdateUserRoleMutation,
+  useDeleteUserMutation,
   useGetReadingsQuery,
   useGetReadingQuery,
   useGetThresholdsQuery,
