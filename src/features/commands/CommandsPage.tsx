@@ -43,9 +43,13 @@ export default function CommandsPage() {
           </colgroup>
           <thead>
             <tr className="text-left text-[10px] tracking-[0.8px] text-faint">
-              <th className="border-b border-line pb-3 pr-5 font-bold">CREATED</th>
+              <th className="border-b border-line pb-3 pr-5 font-bold">
+                CREATED
+              </th>
               <th className="border-b border-line pb-3 pr-5 font-bold">TYPE</th>
-              <th className="border-b border-line pb-3 pr-5 font-bold">STATUS</th>
+              <th className="border-b border-line pb-3 pr-5 font-bold">
+                STATUS
+              </th>
               <th className="border-b border-line pb-3 pr-5 font-bold">
                 ACKNOWLEDGED
               </th>

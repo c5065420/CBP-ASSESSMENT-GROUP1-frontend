@@ -1,0 +1,111 @@
+name: Human-or-AI Review Gate
+
+on:
+  pull_request:
+    branches: [prod]
+    types: [opened, reopened, synchronize]
+  pull_request_review:           # FIX 1: fire when a reviewer submits an approval
+    types: [submitted]
+  schedule:
+    - cron: "*/15 * * * *"       # re-checks open PRs every 15 minutes
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  review-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Evaluate open PRs into prod
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REQUIRED_REVIEWERS: ${{ vars.REQUIRED_REVIEWERS }}
+        run: |
+          set -e
+          CONTEXT="human-or-ai-review"
+          FALLBACK_MINUTES=60
+
+          ALLOWED_JSON=$(echo "$REQUIRED_REVIEWERS" | jq -R 'split(",") | map(gsub("^\\s+|\\s+$";""))')
+
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "pull_request_review" ]; then
+            PR_NUMBERS="${{ github.event.pull_request.number }}"
+          else
+            PR_NUMBERS=$(gh pr list --base prod --state open --json number --jq '.[].number')
+          fi
+
+          for PR in $PR_NUMBERS; do
+            echo "=== Checking PR #$PR ==="
+
+            PR_JSON=$(gh pr view "$PR" --json headRefOid,createdAt,reviews,comments)
+            SHA=$(echo "$PR_JSON" | jq -r '.headRefOid')
+            CREATED=$(echo "$PR_JSON" | jq -r '.createdAt')
+
+            ALREADY_REVIEWED=$(echo "$PR_JSON" | jq --arg sha "$SHA" \
+              '[.comments[].body | test("<!-- ai-review-marker sha:" + $sha + " -->")] | any')
+
+            APPROVER=$(echo "$PR_JSON" | jq -r --argjson allowed "$ALLOWED_JSON" \
+              '[.reviews[] | select(.state=="APPROVED") | select(.author.login as $a | $allowed | index($a))][0].author.login // empty')
+
+            set_status () {
+              gh api "repos/${{ github.repository }}/statuses/$SHA" \
+                -f state="$1" -f context="$CONTEXT" -f description="$2" > /dev/null
+            }
+
+            if [ -n "$APPROVER" ]; then
+              echo "Approved by designated reviewer: $APPROVER"
+              set_status "success" "Approved by $APPROVER"
+              continue
+            fi
+
+            if [ "$ALREADY_REVIEWED" = "true" ]; then
+              echo "AI already reviewed this SHA ($SHA) — leaving existing status as-is."
+              continue
+            fi
+
+            NOW_EPOCH=$(date -u +%s)
+            CREATED_EPOCH=$(date -u -d "$CREATED" +%s)
+            AGE_MIN=$(( (NOW_EPOCH - CREATED_EPOCH) / 60 ))
+
+            if [ "$AGE_MIN" -lt "$FALLBACK_MINUTES" ]; then
+              REMAINING=$(( FALLBACK_MINUTES - AGE_MIN ))
+              echo "No approval yet, ${REMAINING}m until AI fallback."
+              set_status "pending" "Waiting for human review (AI fallback in ${REMAINING}m)"
+              continue
+            fi
+
+            echo "No human approval after ${FALLBACK_MINUTES}m — calling Claude to review the diff."
+
+            DIFF=$(gh pr diff "$PR" | head -c 12000)
+
+            REQUEST_BODY=$(jq -n --arg diff "$DIFF" '{
+              model: "claude-sonnet-4-5",
+              max_tokens: 1024,
+              messages: [{
+                role: "user",
+                content: ("You are reviewing a pull request diff for a student cloud-based project before it merges into a production branch. No human reviewer approved it within 1 hour, so you are the fallback reviewer.\n\nRespond with a first line of exactly \"VERDICT: APPROVE\" or \"VERDICT: CHANGES_REQUESTED\", then a short explanation (max 150 words) covering any correctness, security, or secret-leak concerns.\n\nDiff:\n\n" + $diff)
+              }]
+            }')
+
+            RESPONSE=$(curl -s https://api.anthropic.com/v1/messages \
+              -H "x-api-key: $ANTHROPIC_API_KEY" \
+              -H "anthropic-version: 2023-06-01" \
+              -H "content-type: application/json" \
+              -d "$REQUEST_BODY")
+
+            REVIEW_TEXT=$(echo "$RESPONSE" | jq -r '.content[0].text')
+            VERDICT="failure"
+            echo "$REVIEW_TEXT" | head -n1 | grep -q "VERDICT: APPROVE" && VERDICT="success"
+
+            gh pr comment "$PR" --body "$(printf '<!-- ai-review-marker sha:%s -->\n**AI Fallback Review** (no human approved within %s minutes)\n\n%s' "$SHA" "$FALLBACK_MINUTES" "$REVIEW_TEXT")"
+
+            if [ "$VERDICT" = "success" ]; then
+              set_status "success" "AI-approved after ${FALLBACK_MINUTES}m with no human review"
+            else
+              set_status "failure" "AI flagged concerns — see PR comment. Human review required."
+            fi
+          done
